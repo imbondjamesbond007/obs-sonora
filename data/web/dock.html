@@ -1,0 +1,827 @@
+<!DOCTYPE html>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later
+     SONORA dock. Served by the obs-sonora plugin at http://127.0.0.1:<port>/dock?k=<access key>.
+     Add it in OBS: View -> Docks -> Custom Browser Docks. Open with ?demo=1 to preview without OBS. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SONORA</title>
+<style>
+:root {
+  --bg: #09090d; --panel: rgba(20, 20, 28, .78); --panel-2: rgba(28, 28, 40, .7); --line: rgba(255,255,255,.065);
+  --text: #ecebf4; --muted: #9897ad; --faint: #6b6a80;
+  --violet: #8b5cf6; --blue: #3b82f6; --cyan: #22d3ee;
+  --grad: linear-gradient(90deg, #8b5cf6, #3b82f6 55%, #22d3ee);
+  --r: 12px; --r-sm: 8px;
+  --ease: cubic-bezier(.4, 0, .2, 1); --spring: cubic-bezier(.22, 1.3, .36, 1);
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
+  font: 13px/1.4 "Segoe UI Variable Text", "Segoe UI", Inter, system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+body { overflow-x: hidden; overflow-y: auto;
+  background: radial-gradient(120% 60% at 0% 0%, rgba(139,92,246,.12), transparent 60%),
+              radial-gradient(100% 50% at 100% 0%, rgba(34,211,238,.07), transparent 60%), var(--bg); }
+button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; padding: 0; }
+button:focus-visible, input:focus-visible { outline: 2px solid rgba(139,92,246,.7); outline-offset: 2px; }
+svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.wrap { padding: 12px; display: flex; flex-direction: column; gap: 12px; max-width: 560px; margin: 0 auto; }
+
+/* header */
+.top { display: flex; align-items: center; gap: 10px; }
+.brand { font-weight: 800; letter-spacing: .34em; font-size: 12px; background: var(--grad); -webkit-background-clip: text; color: transparent; }
+.pill { display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; border-radius: 6px; font-size: 11px; font-weight: 600;
+  color: var(--muted); background: rgba(255,255,255,.04); box-shadow: 0 0 0 1px var(--line) inset; }
+.pill i { width: 6px; height: 6px; border-radius: 50%; background: var(--faint); }
+.pill.live i { background: var(--cyan); box-shadow: 0 0 8px var(--cyan); animation: breathe 2s var(--ease) infinite; }
+.pill.live { color: #c9f4fb; }
+.pill.warn i { background: #f59e0b; }
+.pill.err i { background: #f43f5e; }
+@keyframes breathe { 50% { opacity: .45; } }
+.spacer { flex: 1; }
+.icon-btn { width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center; color: var(--muted);
+  transition: background .2s var(--ease), color .2s var(--ease), transform .12s var(--ease); }
+.icon-btn:hover { background: rgba(255,255,255,.06); color: var(--text); }
+.icon-btn:active { transform: scale(.92); }
+.icon-btn.on { color: var(--cyan); background: rgba(34,211,238,.08); }
+
+/* tooltips */
+[data-tip] { position: relative; }
+[data-tip]:hover::after { content: attr(data-tip); position: absolute; z-index: 20; bottom: calc(100% + 7px); left: 50%; transform: translateX(-50%);
+  white-space: nowrap; padding: 5px 8px; border-radius: 6px; font-size: 11px; font-weight: 500; color: var(--text);
+  background: #1b1b26; box-shadow: 0 0 0 1px var(--line), 0 8px 24px rgba(0,0,0,.5); pointer-events: none; animation: tip .18s var(--ease); }
+.tip-below[data-tip]:hover::after { bottom: auto; top: calc(100% + 7px); }
+.tip-left[data-tip]:hover::after { left: auto; right: 0; transform: none; }
+@keyframes tip { from { opacity: 0; transform: translate(-50%, 3px); } }
+
+/* cards */
+.card { background: var(--panel); border-radius: var(--r); box-shadow: 0 0 0 1px var(--line) inset, 0 16px 40px -20px rgba(0,0,0,.8); }
+
+/* now playing */
+.np { padding: 14px; display: grid; grid-template-columns: 96px 1fr; gap: 14px; position: relative; overflow: hidden; }
+.np::before { content: ""; position: absolute; inset: -40px; background: var(--art-bg, none) center/cover; filter: blur(40px) saturate(1.3);
+  opacity: .22; transition: opacity .8s var(--ease); pointer-events: none; }
+.art { position: relative; width: 96px; height: 96px; border-radius: 10px; overflow: hidden; background: #15151e;
+  box-shadow: 0 10px 24px -8px rgba(0,0,0,.7), 0 0 0 1px rgba(255,255,255,.06) inset; }
+.art img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; opacity: 0; transform: scale(1.04);
+  transition: opacity .6s var(--ease), transform .8s var(--ease); }
+.art img.show { opacity: 1; transform: none; }
+.art .ph { position: absolute; inset: 0; display: grid; place-items: center; color: var(--faint); }
+.art .ph svg { width: 34px; height: 34px; }
+.meta { min-width: 0; display: flex; flex-direction: column; position: relative; }
+.eyebrow { display: flex; align-items: center; gap: 6px; font-size: 10.5px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: var(--faint); }
+.eyebrow .dot { width: 5px; height: 5px; border-radius: 50%; background: var(--cyan); box-shadow: 0 0 6px var(--cyan); }
+.paused .eyebrow .dot { background: var(--faint); box-shadow: none; }
+.titles { position: relative; height: 42px; margin-top: 4px; overflow: hidden; }
+.titles > div { position: absolute; inset: 0; transition: transform .55s var(--spring), opacity .35s var(--ease); }
+.titles .in { transform: translateY(70%); opacity: 0; }
+.titles .out { transform: translateY(-70%); opacity: 0; }
+.t { font-size: 15.5px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; letter-spacing: -.01em; }
+.a { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tags { display: flex; gap: 6px; margin-top: 6px; flex-wrap: wrap; min-height: 20px; }
+.tag { font-size: 10.5px; font-weight: 600; padding: 2px 7px; border-radius: 5px; color: #c4b5fd; background: rgba(139,92,246,.12);
+  box-shadow: 0 0 0 1px rgba(139,92,246,.22) inset; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tag.mood { color: #a5f3fc; background: rgba(34,211,238,.09); box-shadow: 0 0 0 1px rgba(34,211,238,.2) inset; }
+.tag.st { color: var(--muted); background: rgba(255,255,255,.04); box-shadow: 0 0 0 1px var(--line) inset; }
+
+.wave { grid-column: 1 / -1; height: 34px; width: 100%; display: block; }
+.prog { grid-column: 1 / -1; display: grid; grid-template-columns: 34px 1fr 34px; align-items: center; gap: 8px; font-size: 10.5px; color: var(--faint);
+  font-variant-numeric: tabular-nums; margin-top: -4px; }
+.prog .bar { height: 4px; border-radius: 3px; background: rgba(255,255,255,.07); overflow: hidden; }
+.prog .bar b { display: block; height: 100%; width: 0; background: var(--grad); border-radius: 3px; transition: width .25s linear; box-shadow: 0 0 10px rgba(59,130,246,.6); }
+.prog span:last-child { text-align: right; }
+
+.ctl { grid-column: 1 / -1; display: flex; align-items: center; justify-content: center; gap: 6px; }
+.ctl .icon-btn { width: 36px; height: 36px; }
+.play { width: 46px; height: 46px; border-radius: 12px; display: grid; place-items: center; color: #fff;
+  background: linear-gradient(135deg, #7c3aed, #2563eb 60%, #0891b2); box-shadow: 0 8px 22px -6px rgba(59,130,246,.65), 0 0 0 1px rgba(255,255,255,.12) inset;
+  transition: transform .15s var(--ease), box-shadow .25s var(--ease), filter .2s; margin: 0 6px; }
+.play:hover { filter: brightness(1.1); box-shadow: 0 10px 28px -6px rgba(59,130,246,.8), 0 0 0 1px rgba(255,255,255,.18) inset; }
+.play:active { transform: scale(.94); }
+.play svg { width: 20px; height: 20px; fill: currentColor; stroke: none; }
+.fav.on { color: #f472b6; }
+.fav.on svg { fill: currentColor; }
+.fav.pop { animation: pop .35s var(--spring); }
+@keyframes pop { 40% { transform: scale(1.25); } }
+.sub { grid-column: 1 / -1; display: flex; align-items: center; gap: 4px; }
+.vol { flex: 1; display: flex; align-items: center; gap: 6px; color: var(--muted); }
+input[type=range] { -webkit-appearance: none; appearance: none; flex: 1; height: 4px; border-radius: 3px; background: rgba(255,255,255,.09); outline: none; }
+input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 12px; height: 12px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 3px rgba(139,92,246,.35); cursor: pointer; }
+.station { grid-column: 1 / -1; font-size: 11px; color: var(--faint); display: flex; gap: 6px; align-items: center; min-width: 0; }
+.station b { color: var(--muted); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* skeleton */
+.skel .t, .skel .a { color: transparent; border-radius: 4px; background: linear-gradient(90deg, rgba(255,255,255,.05), rgba(255,255,255,.11), rgba(255,255,255,.05)) 0 0/200% 100%; animation: shimmer 1.3s linear infinite; }
+.skel .t { width: 70%; height: 16px; margin-top: 2px; } .skel .a { width: 45%; height: 12px; margin-top: 8px; }
+.skel .art { background: linear-gradient(90deg, #15151e, #1f1f2b, #15151e) 0 0/200% 100%; animation: shimmer 1.3s linear infinite; }
+@keyframes shimmer { to { background-position: -200% 0; } }
+
+/* banners */
+.banner { display: none; padding: 9px 12px; border-radius: 10px; font-size: 12px; gap: 8px; align-items: flex-start; }
+.banner.show { display: flex; animation: drop .3s var(--ease); }
+.banner.warn { color: #fde68a; background: rgba(245,158,11,.08); box-shadow: 0 0 0 1px rgba(245,158,11,.2) inset; }
+.banner.err { color: #fecdd3; background: rgba(244,63,94,.08); box-shadow: 0 0 0 1px rgba(244,63,94,.22) inset; }
+.banner.info { color: #c7d2fe; background: rgba(99,102,241,.08); box-shadow: 0 0 0 1px rgba(99,102,241,.2) inset; }
+@keyframes drop { from { opacity: 0; transform: translateY(-4px); } }
+
+/* modes */
+.sec-h { display: flex; align-items: center; justify-content: space-between; font-size: 10.5px; font-weight: 700; letter-spacing: .14em;
+  text-transform: uppercase; color: var(--faint); margin: 2px 2px 8px; }
+.modes { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+.mode { position: relative; padding: 9px 4px 8px; border-radius: 10px; text-align: center; background: var(--panel-2);
+  box-shadow: 0 0 0 1px var(--line) inset; transition: transform .15s var(--ease), box-shadow .25s var(--ease), background .25s; overflow: hidden; }
+.mode:hover { background: rgba(38,38,54,.85); transform: translateY(-1px); }
+.mode:active { transform: scale(.97); }
+.mode svg { width: 20px; height: 20px; color: var(--muted); transition: color .2s; }
+.mode .n { display: block; font-size: 11px; font-weight: 600; margin-top: 4px; color: var(--muted); }
+.mode kbd { position: absolute; top: 4px; right: 5px; font: 600 9px/1 "Segoe UI", sans-serif; color: var(--faint); }
+.mode.on { background: linear-gradient(160deg, rgba(139,92,246,.22), rgba(34,211,238,.08)); box-shadow: 0 0 0 1px rgba(139,92,246,.5) inset, 0 6px 18px -8px rgba(139,92,246,.7); }
+.mode.on svg, .mode.on .n { color: var(--text); }
+
+/* panel tabs */
+.panel { padding: 10px; }
+.tabs { display: flex; gap: 2px; padding: 3px; border-radius: 9px; background: rgba(0,0,0,.25); box-shadow: 0 0 0 1px var(--line) inset; }
+.tab { flex: 1; padding: 6px 4px; border-radius: 7px; font-size: 12px; font-weight: 600; color: var(--faint); transition: color .2s, background .2s; }
+.tab:hover { color: var(--muted); }
+.tab.on { color: var(--text); background: rgba(255,255,255,.07); box-shadow: 0 0 0 1px var(--line) inset; }
+.pane { display: none; margin-top: 10px; }
+.pane.on { display: block; animation: fade .25s var(--ease); }
+@keyframes fade { from { opacity: 0; transform: translateY(3px); } }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { padding: 6px 10px; border-radius: 7px; font-size: 12px; font-weight: 600; color: var(--muted); background: var(--panel-2);
+  box-shadow: 0 0 0 1px var(--line) inset; transition: color .2s, background .2s, box-shadow .2s, transform .12s; }
+.chip:hover { color: var(--text); background: rgba(40,40,56,.9); }
+.chip:active { transform: scale(.96); }
+.chip.on { color: #fff; background: linear-gradient(135deg, rgba(139,92,246,.35), rgba(59,130,246,.25)); box-shadow: 0 0 0 1px rgba(139,92,246,.55) inset; }
+.chip.text { font-style: italic; }
+.search { display: flex; gap: 6px; }
+.search input { flex: 1; min-width: 0; padding: 8px 10px; border-radius: 8px; border: 0; color: var(--text); background: rgba(0,0,0,.3);
+  box-shadow: 0 0 0 1px var(--line) inset; font: inherit; }
+.search input::placeholder { color: var(--faint); }
+.btn { padding: 7px 12px; border-radius: 8px; font-weight: 600; font-size: 12px; background: rgba(255,255,255,.06); box-shadow: 0 0 0 1px var(--line) inset;
+  transition: background .2s; white-space: nowrap; }
+.btn:hover { background: rgba(255,255,255,.1); }
+.btn.primary { background: linear-gradient(135deg, #7c3aed, #2563eb); box-shadow: 0 6px 18px -8px rgba(59,130,246,.8); color: #fff; }
+.list { display: flex; flex-direction: column; gap: 2px; margin-top: 8px; max-height: 320px; overflow-y: auto; }
+.row { display: grid; grid-template-columns: 36px 1fr auto auto; gap: 10px; align-items: center; padding: 5px; border-radius: 8px; transition: background .15s; }
+.row:hover { background: rgba(255,255,255,.04); }
+.row img, .row .noimg { width: 36px; height: 36px; border-radius: 6px; object-fit: cover; background: #1a1a24; }
+.row .tx { min-width: 0; }
+.row .tx div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.row .tx .s { font-size: 11px; color: var(--faint); }
+.row.cur .tx div:first-child { color: #c4b5fd; }
+.row .icon-btn { width: 28px; height: 28px; }
+.empty { padding: 22px 8px; text-align: center; color: var(--faint); font-size: 12px; }
+.empty svg { width: 26px; height: 26px; display: block; margin: 0 auto 8px; opacity: .6; }
+.list::-webkit-scrollbar, body::-webkit-scrollbar { width: 8px; }
+.list::-webkit-scrollbar-thumb, body::-webkit-scrollbar-thumb { background: rgba(255,255,255,.08); border-radius: 4px; }
+.toggles { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
+.toggle { display: inline-flex; align-items: center; gap: 7px; padding: 6px 10px; border-radius: 8px; font-size: 12px; font-weight: 600; color: var(--muted);
+  background: var(--panel-2); box-shadow: 0 0 0 1px var(--line) inset; }
+.toggle i { width: 26px; height: 15px; border-radius: 8px; background: rgba(255,255,255,.12); position: relative; transition: background .2s; }
+.toggle i::after { content: ""; position: absolute; top: 2px; left: 2px; width: 11px; height: 11px; border-radius: 50%; background: #fff; transition: transform .2s var(--spring); }
+.toggle.on { color: var(--text); }
+.toggle.on i { background: var(--blue); }
+.toggle.on i::after { transform: translateX(11px); }
+.how { margin-top: 8px; font-size: 11px; color: var(--faint); min-height: 15px; }
+
+/* vibes */
+.vibes { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 6px; }
+.vibe { position: relative; text-align: left; padding: 9px 10px 8px; border-radius: 10px; background: var(--panel-2); min-width: 0;
+  box-shadow: 0 0 0 1px var(--line) inset; transition: transform .15s var(--ease), box-shadow .25s var(--ease), background .25s; }
+.vibe:hover { background: rgba(38,38,54,.85); transform: translateY(-1px); }
+.vibe:active { transform: scale(.98); }
+.vibe .n { display: block; font-weight: 700; font-size: 12.5px; padding-right: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vibe .d { display: block; font-size: 10.5px; color: var(--faint); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vibe kbd { position: absolute; top: 6px; right: 7px; font: 700 9px/1 "Segoe UI", sans-serif; color: var(--faint); padding: 2px 4px;
+  border-radius: 4px; box-shadow: 0 0 0 1px var(--line) inset; }
+.vibe.on { background: linear-gradient(160deg, rgba(139,92,246,.24), rgba(34,211,238,.08)); box-shadow: 0 0 0 1px rgba(139,92,246,.55) inset, 0 6px 18px -8px rgba(139,92,246,.7); }
+.vibe.on .d { color: var(--muted); }
+.vibe.add { display: grid; place-items: center; color: var(--faint); font-weight: 600; font-size: 12px; min-height: 48px; box-shadow: 0 0 0 1px var(--line) inset; background: transparent; border: 1px dashed rgba(255,255,255,.1); }
+.vibe.add:hover { color: var(--text); }
+.vibe.editing::after { content: ""; position: absolute; left: 10px; right: 10px; bottom: 3px; height: 2px; border-radius: 2px; background: var(--grad); }
+.builder { margin-top: 12px; padding: 10px; border-radius: 10px; background: rgba(0,0,0,.18); box-shadow: 0 0 0 1px var(--line) inset; }
+.vb-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.vb-title { font-weight: 700; font-size: 12.5px; }
+.vb-title span { color: var(--faint); font-weight: 500; margin-left: 6px; font-size: 11px; }
+.vb-h { font-size: 10.5px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--faint); margin: 12px 0 6px; display: flex; justify-content: space-between; }
+.vb-h em { font-style: normal; letter-spacing: 0; text-transform: none; font-weight: 500; }
+.field { width: 100%; padding: 8px 10px; border-radius: 8px; border: 0; color: var(--text); background: rgba(0,0,0,.3); box-shadow: 0 0 0 1px var(--line) inset; font: inherit; }
+.field::placeholder { color: var(--faint); }
+.grp { font-size: 10px; color: var(--faint); width: 100%; margin: 4px 0 -1px; }
+.chips.sm .chip { padding: 5px 9px; font-size: 11.5px; }
+.seg { display: flex; gap: 2px; padding: 3px; border-radius: 9px; background: rgba(0,0,0,.25); box-shadow: 0 0 0 1px var(--line) inset; }
+.seg button { flex: 1; padding: 6px 4px; border-radius: 7px; font-size: 12px; font-weight: 600; color: var(--faint); transition: color .2s, background .2s; }
+.seg button small { display: block; font-size: 9.5px; font-weight: 500; opacity: .8; }
+.seg button.on { color: var(--text); background: linear-gradient(135deg, rgba(139,92,246,.32), rgba(59,130,246,.22)); box-shadow: 0 0 0 1px rgba(139,92,246,.5) inset; }
+.vb-actions { display: flex; gap: 6px; margin-top: 12px; align-items: center; flex-wrap: wrap; }
+.vb-actions .hint { font-size: 11px; color: var(--faint); flex: 1 1 100%; }
+.btn.danger { color: #fca5a5; }
+.more { font-size: 11px; color: var(--faint); padding: 5px 6px; }
+.more:hover { color: var(--text); }
+
+/* sign in */
+.signin { padding: 20px 16px; text-align: center; display: none; }
+.signin.show { display: block; animation: fade .3s var(--ease); }
+.signin h2 { margin: 6px 0 6px; font-size: 15px; }
+.signin p { margin: 6px auto; color: var(--muted); max-width: 340px; }
+.signin ol { text-align: left; color: var(--muted); max-width: 340px; margin: 10px auto; padding-left: 18px; }
+.signin code { font-size: 11px; color: #a5f3fc; background: rgba(34,211,238,.08); padding: 1px 5px; border-radius: 4px; }
+.hide { display: none !important; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <span class="brand">SONORA</span>
+    <span class="pill" id="pill"><i></i><span id="pillText">Connecting</span></span>
+    <span class="spacer"></span>
+    <button class="icon-btn tip-below" id="bOverlay" data-tip="Stream overlay on/off" aria-label="Stream overlay"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="12" rx="2"/><path d="M8 21h8M12 17v4"/></svg></button>
+    <button class="icon-btn tip-below" id="bMini" data-tip="Mini widget (Ctrl+Alt+M)" aria-label="Mini widget"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3"/><rect x="11" y="12" width="7" height="6" rx="1.5"/></svg></button>
+    <button class="icon-btn tip-below tip-left" id="bLogout" data-tip="Sign out of Epidemic Sound" aria-label="Sign out"><svg viewBox="0 0 24 24"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4M10 17l-5-5 5-5M5 12h11"/></svg></button>
+  </div>
+
+  <div class="banner warn" id="offline"><svg viewBox="0 0 24 24"><path d="M2 8.8a15 15 0 0 1 20 0M5 12.9a10 10 0 0 1 14 0M8.5 16.4a5 5 0 0 1 7 0M12 20h.01"/><path d="M3 3l18 18"/></svg><span id="offlineText">Offline. Retrying&hellip;</span></div>
+  <div class="banner err" id="err"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/></svg><span id="errText"></span></div>
+
+  <div class="card signin" id="signin">
+    <span class="brand" style="font-size:14px">SONORA</span>
+    <h2>Connect Epidemic Sound</h2>
+    <p id="signinText">Sign in with your Epidemic Sound account to play its music on stream.</p>
+    <ol id="keySteps">
+      <li>On <b>epidemicsound.com</b>, open your account and go to <b>API keys</b>. Create a key.</li>
+      <li>In OBS, double-click the <b>SONORA</b> source and paste it into <b>Epidemic Sound API key</b>.</li>
+    </ol>
+    <ol id="setupSteps" class="hide">
+      <li>Open <b>developers.epidemicsound.com</b> and create an app.</li>
+      <li>Add this redirect URI: <code id="redirect">http://127.0.0.1:45823/callback</code></li>
+      <li>Paste the app's <b>Client ID</b> into SONORA's properties in OBS (double-click the SONORA source).</li>
+    </ol>
+    <button class="btn primary" id="bLogin">Sign in with Epidemic Sound</button>
+  </div>
+
+  <div id="main">
+    <div class="card np" id="np">
+      <div class="art" id="art"><div class="ph"><svg viewBox="0 0 24 24"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg></div><img id="imgA" alt=""><img id="imgB" alt=""></div>
+      <div class="meta">
+        <div class="eyebrow"><span class="dot"></span><span id="npLabel">Now playing</span></div>
+        <div class="titles" id="titles"><div><div class="t" id="t0">Nothing playing</div><div class="a">Pick a mode or press play</div></div></div>
+        <div class="tags" id="tags"></div>
+      </div>
+      <canvas class="wave" id="wave"></canvas>
+      <div class="prog"><span id="pos">0:00</span><div class="bar"><b id="bar"></b></div><span id="dur">0:00</span></div>
+      <div class="ctl">
+        <button class="icon-btn" id="bShuffle" data-tip="Shuffle" aria-label="Shuffle"><svg viewBox="0 0 24 24"><path d="M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></svg></button>
+        <button class="icon-btn" id="bPrev" data-tip="Previous (Ctrl+Alt+←)" aria-label="Previous"><svg viewBox="0 0 24 24"><path d="M19 20 9 12l10-8v16zM5 19V5"/></svg></button>
+        <button class="play" id="bPlay" data-tip="Play / Pause (Ctrl+Alt+Space)" aria-label="Play"><svg viewBox="0 0 24 24" id="playIcon"><path d="M7 4.5v15l13-7.5z"/></svg></button>
+        <button class="icon-btn" id="bNext" data-tip="Next (Ctrl+Alt+→)" aria-label="Next"><svg viewBox="0 0 24 24"><path d="m5 4 10 8-10 8V4zM19 5v14"/></svg></button>
+        <button class="icon-btn fav" id="bFav" data-tip="Favourite (Ctrl+Alt+F)" aria-label="Favourite"><svg viewBox="0 0 24 24"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.6a5.5 5.5 0 0 0 0-7.8z"/></svg></button>
+      </div>
+      <div class="sub">
+        <button class="icon-btn" id="bSimilar" data-tip="Play something similar" aria-label="Similar"><svg viewBox="0 0 24 24"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg></button>
+        <button class="icon-btn" id="bRandom" data-tip="Random genre (Ctrl+Alt+R)" aria-label="Random"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="4"/><circle cx="8.5" cy="8.5" r="1.2" fill="currentColor"/><circle cx="15.5" cy="15.5" r="1.2" fill="currentColor"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/></svg></button>
+        <div class="vol"><svg viewBox="0 0 24 24"><path d="M11 5 6 9H2v6h4l5 4V5zM15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/></svg><input type="range" id="vol" min="0" max="100" value="80" aria-label="Volume"></div>
+      </div>
+      <div class="station">Station <b id="station">-</b></div>
+    </div>
+
+    <div>
+      <div class="sec-h"><span>Modes</span><span style="letter-spacing:.04em;text-transform:none;font-weight:500">hotkeys F6–F9</span></div>
+      <div class="modes" id="modes"></div>
+    </div>
+
+    <div class="card panel">
+      <div class="tabs" role="tablist">
+        <button class="tab on" data-pane="vibe">Vibe</button>
+        <button class="tab" data-pane="genres">Genres</button>
+        <button class="tab" data-pane="moods">Moods</button>
+        <button class="tab" data-pane="search">Search</button>
+        <button class="tab" data-pane="favs">Favourites</button>
+        <button class="tab" data-pane="recent">Recent</button>
+      </div>
+      <div class="pane on" id="pane-vibe">
+        <div class="sec-h" style="margin-top:0"><span>Your vibes</span><span style="letter-spacing:.04em;text-transform:none;font-weight:500" data-tip="Set keys in OBS: Settings → Hotkeys → Vibe 1–6">hotkeys Vibe 1–6</span></div>
+        <div class="vibes" id="vibes"></div>
+        <div class="builder" id="builder">
+          <div class="vb-top"><div class="vb-title" id="vbTitle">New vibe</div>
+            <input class="field" id="vName" maxlength="40" placeholder="Name, e.g. Just Chatting" style="max-width:200px"></div>
+          <div class="vb-h">Sounds like <em>optional</em></div>
+          <input class="field" id="vLike" maxlength="120" placeholder="Artists or songs you like" autocomplete="off">
+          <div class="vb-h">Style <em id="vStyleN"></em></div>
+          <div class="chips sm" id="vStyles"></div>
+          <div class="vb-h">Mood <em id="vMoodN"></em></div>
+          <div class="chips sm" id="vMoods"></div>
+          <div class="vb-h">Tempo</div>
+          <div class="seg" id="vTempo">
+            <button data-v="slow">Slow<small>under 100 BPM</small></button>
+            <button data-v="medium">Medium<small>90–125 BPM</small></button>
+            <button data-v="fast">Fast<small>120+ BPM</small></button>
+            <button data-v="any">Any<small>no limit</small></button>
+          </div>
+          <div class="vb-h">Vocals</div>
+          <div class="seg" id="vVocals">
+            <button data-v="0">Instrumental<small>best to talk over</small></button>
+            <button data-v="1">With vocals<small>songs with singing</small></button>
+          </div>
+          <div class="vb-actions">
+            <button class="btn primary" id="vPlay">▶ Play this vibe</button>
+            <button class="btn" id="vSave">Save</button>
+            <button class="btn danger hide" id="vDelete">Delete</button>
+            <span class="hint" id="vHint"></span>
+          </div>
+        </div>
+      </div>
+      <div class="pane" id="pane-genres"><div class="chips" id="genres"></div><div class="how" id="howGenre"></div>
+        <div class="toggles"><button class="toggle" id="tInstr"><i></i>Instrumental only</button></div></div>
+      <div class="pane" id="pane-moods"><div class="chips" id="moods"></div></div>
+      <div class="pane" id="pane-search">
+        <form class="search" id="searchForm"><input id="q" placeholder="Search Epidemic Sound&hellip;" autocomplete="off"><button class="btn" type="submit">Search</button>
+          <button class="btn" type="button" id="bStation" data-tip="Keep playing results like this">Play as station</button></form>
+        <div class="list" id="results"></div></div>
+      <div class="pane" id="pane-favs"><div style="display:flex;justify-content:flex-end"><button class="btn" id="bFavStation">Play favourites</button></div><div class="list" id="favs"></div></div>
+      <div class="pane" id="pane-recent"><div class="list" id="recent"></div></div>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+'use strict';
+const q = new URLSearchParams(location.search);
+const KEY = q.get('k') || '';
+const DEMO = q.has('demo') || location.protocol === 'file:';
+const $ = (id) => document.getElementById(id);
+const ICON = {
+  'mode-gaming': '<path d="M6 11h4M8 9v4M15 12h.01M18 10h.01"/><path d="M17.3 5H6.7a4 4 0 0 0-4 3.6L2 15a3 3 0 0 0 5.2 2.2L9 15h6l1.8 2.2A3 3 0 0 0 22 15l-.7-6.4A4 4 0 0 0 17.3 5z"/>',
+  'mode-chill': '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9z"/>',
+  'mode-horror': '<path d="M9 10h.01M15 10h.01M12 2a8 8 0 0 0-8 8v12l3-3 2.5 2.5L12 19l2.5 2.5L17 19l3 3V10a8 8 0 0 0-8-8z"/>',
+  'mode-cinematic': '<rect x="2" y="2" width="20" height="20" rx="2.2"/><path d="M7 2v20M17 2v20M2 12h20M2 7h5M2 17h5M17 17h5M17 7h5"/>',
+  'mode-fun': '<circle cx="12" cy="12" r="10"/><path d="M8 14s1.5 2 4 2 4-2 4-2M9 9h.01M15 9h.01"/>'
+};
+const KEYS = { 'mode-gaming': 'F6', 'mode-chill': 'F7', 'mode-horror': 'F8', 'mode-cinematic': 'F9' };
+const fmt = (s) => { s = Math.max(0, Math.floor(s || 0)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+/* ------------------------------------------------ commands */
+let api;
+function cmd(name, arg) {
+  if (DEMO) return api.cmd(name, arg);
+  const u = `/api/cmd?k=${encodeURIComponent(KEY)}&name=${encodeURIComponent(name)}` + (arg != null ? `&arg=${encodeURIComponent(arg)}` : '');
+  return fetch(u, { method: 'POST' }).catch(() => {});
+}
+const getJSON = (p) => DEMO ? Promise.resolve(api.get(p)) : fetch(p).then((r) => r.json());
+
+/* ------------------------------------------------ static UI */
+let S = {}, catalog = { options: [], moods: [] }, seq = -1;
+$('bPlay').onclick = () => cmd('toggle');
+$('bNext').onclick = () => cmd('next');
+$('bPrev').onclick = () => cmd('prev');
+$('bFav').onclick = () => { $('bFav').classList.remove('pop'); void $('bFav').offsetWidth; $('bFav').classList.add('pop'); cmd('fav'); };
+$('bShuffle').onclick = () => cmd('shuffle');
+$('bSimilar').onclick = () => cmd('similar');
+$('bRandom').onclick = () => cmd('random');
+$('bOverlay').onclick = () => cmd('overlay');
+$('bMini').onclick = () => cmd('mini');
+$('bLogout').onclick = () => { if (confirmSignOut()) cmd('logout'); };
+$('bLogin').onclick = () => cmd('login');
+$('tInstr').onclick = () => cmd('instrumental');
+$('bFavStation').onclick = () => cmd('favorites');
+let volTimer = 0;
+$('vol').oninput = (e) => { clearTimeout(volTimer); volTimer = setTimeout(() => cmd('vol', e.target.value), 60); };
+$('searchForm').onsubmit = (e) => { e.preventDefault(); const t = $('q').value.trim(); if (t) { cmd('find', t); renderLoadingList('results'); } };
+$('bStation').onclick = () => { const t = $('q').value.trim(); if (t) cmd('search', t); };
+document.querySelectorAll('.tab').forEach((b) => b.onclick = () => {
+  document.querySelectorAll('.tab').forEach((x) => x.classList.toggle('on', x === b));
+  document.querySelectorAll('.pane').forEach((p) => p.classList.toggle('on', p.id === 'pane-' + b.dataset.pane));
+  if (b.dataset.pane === 'favs') loadFavs();
+  if (b.dataset.pane === 'recent') loadRecent();
+});
+let signOutArmed = 0;
+function confirmSignOut() { /* two clicks within 3 s, no blocking dialogs in OBS docks */
+  const now = Date.now();
+  if (now - signOutArmed < 3000) return true;
+  signOutArmed = now;
+  $('bLogout').dataset.tip = 'Click again to sign out';
+  setTimeout(() => ($('bLogout').dataset.tip = 'Sign out of Epidemic Sound'), 3000);
+  return false;
+}
+
+function renderModes() {
+  const m = $('modes');
+  m.innerHTML = '';
+  catalog.options.filter((o) => o.kind === 'preset').forEach((o) => {
+    const b = document.createElement('button');
+    b.className = 'mode';
+    b.dataset.id = o.id;
+    b.dataset.tip = o.blurb + (KEYS[o.id] ? '' : ' (set a hotkey in OBS)');
+    b.innerHTML = `${KEYS[o.id] ? `<kbd>${KEYS[o.id]}</kbd>` : ''}<svg viewBox="0 0 24 24">${ICON[o.id] || ''}</svg><span class="n">${esc(o.label.replace(' mode', ''))}</span>`;
+    b.onclick = () => cmd('option', o.id);
+    m.appendChild(b);
+  });
+}
+function renderGenres() {
+  const g = $('genres');
+  g.innerHTML = '';
+  catalog.options.filter((o) => o.kind === 'genre').forEach((o) => {
+    const b = document.createElement('button');
+    const textOnly = /text search/.test(o.how);
+    b.className = 'chip' + (textOnly ? ' text' : '');
+    b.dataset.id = o.id;
+    b.textContent = o.label;
+    b.title = 'Epidemic Sound ' + o.how;
+    b.onclick = () => cmd('option', o.id);
+    b.onmouseenter = () => ($('howGenre').textContent = o.label + ' → ' + o.how);
+    b.onmouseleave = () => ($('howGenre').textContent = '');
+    g.appendChild(b);
+  });
+}
+function renderMoods() {
+  const m = $('moods');
+  m.innerHTML = '';
+  if (!catalog.moods.length) { m.innerHTML = `<div class="empty" style="width:100%">${catalog.taxonomyLoaded === false ? 'Loading moods from Epidemic Sound&hellip;' : 'No moods available.'}</div>`; return; }
+  [...catalog.moods].sort((a, b) => (b.featured - a.featured) || a.name.localeCompare(b.name)).forEach((x) => {
+    const b = document.createElement('button');
+    b.className = 'chip';
+    b.dataset.id = x.id;
+    b.textContent = x.name;
+    b.onclick = () => cmd('mood', x.id);
+    m.appendChild(b);
+  });
+}
+function markActive() {
+  const st = S.station || {};
+  document.querySelectorAll('.mode').forEach((b) => b.classList.toggle('on', st.kind === 'preset' && st.key === b.dataset.id));
+  document.querySelectorAll('#genres .chip').forEach((b) => b.classList.toggle('on', st.kind === 'genre' && st.key === b.dataset.id));
+  document.querySelectorAll('#moods .chip').forEach((b) => b.classList.toggle('on', st.kind === 'mood' && st.key === b.dataset.id));
+}
+
+/* ------------------------------------------------ vibes */
+let vibes = { vibes: [], draft: null, slots: 6, max: 12 }, editing = null, showAllMoods = false;
+const B = { name: '', like: '', styles: new Set(), moods: new Set(), tempo: 'slow', vocals: false };
+const TEMPO_TXT = { slow: 'Slow', medium: 'Medium', fast: 'Fast', any: 'Any tempo' };
+function vibeDesc(v) {
+  const p = [TEMPO_TXT[v.tempo] || 'Any tempo', v.vocals ? 'Vocals' : 'Instrumental'];
+  if (v.like) p.push('like ' + v.like);
+  return p.join(' · ');
+}
+function renderVibes() {
+  const el = $('vibes');
+  el.innerHTML = '';
+  const st = S.station || {};
+  vibes.vibes.forEach((v, i) => {
+    const b = document.createElement('button');
+    b.className = 'vibe' + (st.kind === 'vibe' && st.key === v.id ? ' on' : '') + (editing === v.id ? ' editing' : '');
+    b.dataset.tip = 'Play ' + v.name + (i < vibes.slots ? ` (hotkey “Vibe ${i + 1}”)` : '');
+    b.innerHTML = `${i < vibes.slots ? `<kbd>${i + 1}</kbd>` : ''}<span class="n">${esc(v.name)}</span><span class="d">${esc(vibeDesc(v))}</span>`;
+    b.onclick = () => { cmd('vibe', v.id); loadIntoBuilder(v); };
+    el.appendChild(b);
+  });
+  if (vibes.vibes.length < vibes.max) {
+    const a = document.createElement('button');
+    a.className = 'vibe add';
+    a.textContent = '+ New vibe';
+    a.onclick = () => loadIntoBuilder(null);
+    el.appendChild(a);
+  }
+}
+function loadIntoBuilder(v) {
+  editing = v && v.id !== 'draft' ? v.id : null;
+  B.name = v ? v.name : '';
+  B.like = v ? (v.like || '') : '';
+  B.styles = new Set(v ? v.styles : []);
+  B.moods = new Set(v ? v.moods : []);
+  B.tempo = v ? v.tempo : 'slow';
+  B.vocals = v ? !!v.vocals : false;
+  $('vName').value = B.name;
+  $('vLike').value = B.like;
+  $('vbTitle').innerHTML = editing ? 'Edit vibe<span>save to keep changes</span>' : 'New vibe<span>pick, play, save</span>';
+  $('vDelete').classList.toggle('hide', !editing);
+  $('vHint').textContent = '';
+  renderBuilder();
+  renderVibes();
+}
+function chipToggle(set, id, b) { if (set.has(id)) set.delete(id); else set.add(id); b.classList.toggle('on', set.has(id)); countPicks(); }
+function countPicks() {
+  $('vStyleN').textContent = B.styles.size ? B.styles.size + ' picked' : 'any';
+  $('vMoodN').textContent = B.moods.size ? B.moods.size + ' picked' : 'any';
+}
+function renderBuilder() {
+  const st = $('vStyles');
+  st.innerHTML = '';
+  const styles = catalog.styles || [];
+  if (!styles.length) st.innerHTML = '<div class="how" style="margin:0">Checking which styles Epidemic Sound has&hellip;</div>';
+  let grp = '';
+  styles.forEach((x) => {
+    if (x.group !== grp) { grp = x.group; const g = document.createElement('div'); g.className = 'grp'; g.textContent = grp; st.appendChild(g); }
+    const b = document.createElement('button');
+    b.className = 'chip' + (B.styles.has(x.id) ? ' on' : '');
+    b.textContent = x.name;
+    b.onclick = () => chipToggle(B.styles, x.id, b);
+    st.appendChild(b);
+  });
+  const md = $('vMoods');
+  md.innerHTML = '';
+  const moods = [...(catalog.moods || [])].sort((a, b) => (b.featured - a.featured) || a.name.localeCompare(b.name));
+  const shown = showAllMoods ? moods : moods.filter((m) => m.featured || B.moods.has(m.id));
+  shown.forEach((x) => {
+    const b = document.createElement('button');
+    b.className = 'chip' + (B.moods.has(x.id) ? ' on' : '');
+    b.textContent = x.name;
+    b.onclick = () => chipToggle(B.moods, x.id, b);
+    md.appendChild(b);
+  });
+  if (moods.length > shown.length || showAllMoods) {
+    const m = document.createElement('button');
+    m.className = 'more';
+    m.textContent = showAllMoods ? 'Fewer moods' : `More moods (${moods.length - shown.length})`;
+    m.onclick = () => { showAllMoods = !showAllMoods; renderBuilder(); };
+    md.appendChild(m);
+  }
+  document.querySelectorAll('#vTempo button').forEach((b) => b.classList.toggle('on', b.dataset.v === B.tempo));
+  document.querySelectorAll('#vVocals button').forEach((b) => b.classList.toggle('on', (b.dataset.v === '1') === B.vocals));
+  countPicks();
+}
+function builderSpec() {
+  return { id: editing || 'draft', name: $('vName').value.trim() || (editing ? 'My vibe' : 'My vibe'), like: $('vLike').value.trim(),
+    styles: [...B.styles], moods: [...B.moods], tempo: B.tempo, vocals: B.vocals };
+}
+document.querySelectorAll('#vTempo button').forEach((b) => b.onclick = () => { B.tempo = b.dataset.v; renderBuilder(); });
+document.querySelectorAll('#vVocals button').forEach((b) => b.onclick = () => { B.vocals = b.dataset.v === '1'; renderBuilder(); });
+$('vPlay').onclick = () => {
+  const s = builderSpec();
+  if (!s.styles.length && !s.moods.length && !s.like) { $('vHint').textContent = 'Pick at least a style, a mood, or an artist to sound like.'; return; }
+  cmd('vibe_play', JSON.stringify(s));
+  $('vHint').textContent = s.like ? `Finding Epidemic Sound music that sounds like ${s.like}…` : 'Playing. Save it to keep it.';
+};
+$('vSave').onclick = () => {
+  const s = builderSpec();
+  if (!s.styles.length && !s.moods.length && !s.like) { $('vHint').textContent = 'Pick at least a style, a mood, or an artist to sound like.'; return; }
+  if (!editing && !$('vName').value.trim()) { $('vName').focus(); $('vHint').textContent = 'Give it a name first.'; return; }
+  pendingSave = s.name;
+  cmd('vibe_save', JSON.stringify(s));
+  $('vHint').textContent = 'Saved.';
+};
+let delArmed = 0, pendingSave = null;
+$('vDelete').onclick = () => {
+  if (!editing) return;
+  if (Date.now() - delArmed > 3000) { delArmed = Date.now(); $('vHint').textContent = 'Click Delete again to remove this vibe.'; return; }
+  cmd('vibe_delete', editing);
+  loadIntoBuilder(null);
+};
+const loadVibes = () => getJSON('/api/vibes').then((v) => {
+  vibes = v || vibes;
+  if (pendingSave) { const sv = vibes.vibes.find((x) => x.name === pendingSave); if (sv) editing = sv.id; pendingSave = null; $('vDelete').classList.toggle('hide', !editing); }
+  if (!builderReady) { builderReady = true; const st = S.station || {}; const cur = vibes.vibes.find((x) => st.kind === 'vibe' && x.id === st.key) || (st.key === 'draft' && vibes.draft) || vibes.vibes[0]; loadIntoBuilder(cur || null); }
+  renderVibes();
+}).catch(() => {});
+let builderReady = false;
+
+/* ------------------------------------------------ lists */
+const EMPTY = {
+  results: ['<circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/>', 'Search the Epidemic Sound catalogue.'],
+  favs: ['<path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.6a5.5 5.5 0 0 0 0-7.8z"/>', 'No favourites yet. Tap the heart on a song you like.'],
+  recent: ['<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>', 'Songs you play show up here.']
+};
+function renderLoadingList(id) {
+  $(id).innerHTML = Array.from({ length: 4 }, () => '<div class="row skel"><div class="noimg art" style="width:36px;height:36px"></div><div class="tx"><div class="t"></div><div class="a"></div></div><span></span><span></span></div>').join('');
+}
+function renderList(id, tracks, opts = {}) {
+  const el = $(id);
+  if (opts.error) { el.innerHTML = `<div class="empty">${esc(opts.error)}</div>`; return; }
+  if (!tracks || !tracks.length) { const [ic, msg] = EMPTY[id]; el.innerHTML = `<div class="empty"><svg viewBox="0 0 24 24">${ic}</svg>${opts.emptyText || msg}</div>`; return; }
+  const curId = S.track && S.track.id;
+  const favIds = new Set(favCache.map((t) => t.id));
+  el.innerHTML = '';
+  tracks.forEach((t) => {
+    const r = document.createElement('div');
+    r.className = 'row' + (t.id === curId ? ' cur' : '');
+    const img = t.cover ? `<img loading="lazy" src="${esc(t.cover)}" alt="">` : '<div class="noimg"></div>';
+    r.innerHTML = `${img}<div class="tx"><div>${esc(t.title)}</div><div class="s">${esc(t.artists)}${t.genre ? ' · ' + esc(t.genre) : ''}</div></div>
+      <button class="icon-btn fav ${favIds.has(t.id) ? 'on' : ''}" data-tip="${favIds.has(t.id) ? 'Remove favourite' : 'Favourite'}" aria-label="Favourite"><svg viewBox="0 0 24 24">${EMPTY.favs[0]}</svg></button>
+      <button class="icon-btn tip-left" data-tip="Play this song" aria-label="Play"><svg viewBox="0 0 24 24" style="fill:currentColor;stroke:none"><path d="M7 4.5v15l13-7.5z"/></svg></button>`;
+    const im = r.querySelector('img');
+    if (im) im.onerror = () => { im.onerror = null; if (/\/300x300\.jpg/.test(im.src)) im.src = im.src.replace('/300x300.jpg', '/3000x3000.jpg'); };
+    const [fb, pb] = r.querySelectorAll('button');
+    fb.onclick = () => { cmd('favtrack', t.id); fb.classList.toggle('on'); };
+    pb.onclick = () => cmd('track', t.id);
+    r.ondblclick = () => cmd('track', t.id);
+    el.appendChild(r);
+  });
+}
+let favCache = [];
+const loadFavs = () => getJSON('/api/favorites').then((f) => { favCache = f || []; renderList('favs', favCache); }).catch(() => {});
+const loadRecent = () => getJSON('/api/history').then((h) => renderList('recent', h)).catch(() => {});
+const loadResults = () => getJSON('/api/results').then((r) => {
+  if (r.loading) return renderLoadingList('results');
+  renderList('results', r.tracks, { error: r.error, emptyText: r.query ? `No songs found for “${esc(r.query)}”.` : null });
+}).catch(() => {});
+const loadCatalog = () => getJSON('/api/catalog').then((c) => { catalog = c; renderModes(); renderGenres(); renderMoods(); markActive(); if (builderReady) renderBuilder(); }).catch(() => {});
+
+/* ------------------------------------------------ now playing */
+let front = 'imgA', lastCover = '';
+function setCover(url) {
+  if (url === lastCover) return;
+  lastCover = url;
+  const back = front === 'imgA' ? 'imgB' : 'imgA';
+  const nb = $(back), nf = $(front);
+  if (!url) { nf.classList.remove('show'); nb.classList.remove('show'); $('np').style.setProperty('--art-bg', 'none'); return; }
+  nb.onload = () => { nb.classList.add('show'); nf.classList.remove('show'); front = back; $('np').style.setProperty('--art-bg', `url("${url}")`); };
+  nb.src = url;
+}
+function setTitles(t) {
+  const box = $('titles');
+  const old = box.firstElementChild;
+  const n = document.createElement('div');
+  n.className = 'in';
+  n.innerHTML = `<div class="t">${esc(t ? t.title : 'Nothing playing')}</div><div class="a">${esc(t ? t.artists : 'Pick a mode or press play')}</div>`;
+  box.appendChild(n);
+  requestAnimationFrame(() => requestAnimationFrame(() => { n.classList.remove('in'); if (old) { old.classList.add('out'); setTimeout(() => old.remove(), 600); } }));
+}
+function setTags(s) {
+  const t = s.track;
+  const tags = [];
+  if (t && t.genre) tags.push(`<span class="tag" title="Genre">${esc(t.genre)}</span>`);
+  if (t && t.mood) tags.push(`<span class="tag mood" title="Mood">${esc(t.mood)}</span>`);
+  if (t && t.bpm) tags.push(`<span class="tag st">${t.bpm} BPM</span>`);
+  $('tags').innerHTML = tags.join('');
+}
+const STATUS = { playing: ['live', 'Live'], paused: ['', 'Paused'], loading: ['', 'Loading'], idle: ['', 'Ready'], signin: ['warn', 'Sign in'], error: ['err', 'Problem'], nosource: ['warn', 'No source'] };
+
+function apply(s) {
+  const prev = S;
+  S = s;
+  const [cls, label] = STATUS[s.status] || ['', s.status];
+  $('pill').className = 'pill ' + cls;
+  $('pillText').textContent = s.offline ? 'Offline' : label;
+  const needSignin = s.status === 'signin' && s.account === 'none';
+  $('signin').classList.toggle('show', needSignin || s.status === 'nosource');
+  $('main').classList.toggle('hide', needSignin || s.status === 'nosource');
+  if (s.status === 'nosource') {
+    $('signinText').textContent = 'Add the SONORA source to a scene in OBS (Sources → + → SONORA) to start.';
+    $('bLogin').classList.add('hide');
+    $('setupSteps').classList.add('hide');
+    $('keySteps').classList.add('hide');
+  } else if (needSignin) {
+    /* subscribers connect with an API key; the sign-in button is for developers with their own partner app */
+    $('bLogin').classList.toggle('hide', !s.clientId);
+    $('setupSteps').classList.add('hide');
+    $('keySteps').classList.toggle('hide', !!s.clientId);
+    $('signinText').textContent = s.clientId ? 'Sign in with your Epidemic Sound account to play its music on stream.' :
+      'One-time setup: connect your Epidemic Sound subscription with an API key.';
+    $('redirect').textContent = `http://${location.host || '127.0.0.1:45823'}/callback`;
+    $('bLogin').textContent = s.signingIn ? 'Waiting for the browser…' : 'Sign in with Epidemic Sound';
+  }
+  $('bLogout').classList.toggle('hide', s.account !== 'connect');
+
+  /* banners */
+  $('offline').classList.toggle('show', !!s.offline);
+  if (s.offline) $('offlineText').textContent = s.message || 'Offline. Retrying…';
+  const showErr = !!s.message && !s.offline && (s.status === 'error' || s.status === 'signin' || !!s.track);
+  $('err').classList.toggle('show', showErr);
+  $('err').className = 'banner ' + (s.status === 'error' ? 'err' : 'info') + (showErr ? ' show' : '');
+  $('errText').textContent = s.message || '';
+
+  /* now playing */
+  const loading = s.status === 'loading' && !s.track;
+  $('np').classList.toggle('skel', loading);
+  $('np').classList.toggle('paused', s.status !== 'playing');
+  $('npLabel').textContent = s.status === 'paused' ? 'Paused' : s.status === 'loading' ? 'Finding a song' : s.track ? 'Now playing' : 'Ready';
+  if (s.seq !== seq) {
+    seq = s.seq;
+    setTitles(s.track);
+    setTags(s);
+    if (document.querySelector('.tab.on').dataset.pane === 'recent') loadRecent();
+  }
+  setCover(s.track && s.track.cover ? s.track.cover : '');
+  $('playIcon').innerHTML = s.status === 'playing' ? '<path d="M7 4h3.5v16H7zM13.5 4H17v16h-3.5z"/>' : '<path d="M7 4.5v15l13-7.5z"/>';
+  $('bPlay').setAttribute('aria-label', s.status === 'playing' ? 'Pause' : 'Play');
+  $('bFav').classList.toggle('on', !!(s.track && s.track.favorite));
+  $('bShuffle').classList.toggle('on', !!s.shuffle);
+  $('bOverlay').classList.toggle('on', !!s.overlay);
+  $('bMini').classList.toggle('on', !!s.mini);
+  $('tInstr').classList.toggle('on', !!s.instrumental);
+  if (document.activeElement !== $('vol')) $('vol').value = s.volume ?? 80;
+  $('pos').textContent = fmt(s.position);
+  $('dur').textContent = fmt(s.duration);
+  $('bar').style.width = (s.duration > 0 ? Math.min(100, 100 * s.position / s.duration) : 0) + '%';
+  $('station').textContent = s.station ? s.station.label : '-';
+  $('station').title = s.station ? 'Epidemic Sound ' + (s.station.how || '') : '';
+  if (Array.isArray(s.levels)) target = s.levels;
+  if (prev.taxSeq !== s.taxSeq) loadCatalog();
+  if (prev.favSeq !== s.favSeq || prev.seq !== s.seq) loadFavs();
+  if (prev.resultsSeq !== s.resultsSeq) loadResults();
+  if (prev.vibeSeq !== s.vibeSeq) loadVibes();
+  if (!prev.station || prev.station.key !== (s.station || {}).key || prev.station.kind !== (s.station || {}).kind) { markActive(); renderVibes(); }
+}
+
+/* ------------------------------------------------ waveform */
+const cv = $('wave'), g = cv.getContext('2d');
+let target = [0, 0, 0, 0, 0, 0, 0], bars = new Array(48).fill(0), visible = true;
+document.addEventListener('visibilitychange', () => (visible = !document.hidden));
+function draw(ts) {
+  requestAnimationFrame(draw);
+  if (!visible) return;
+  const dpr = window.devicePixelRatio || 1, w = cv.clientWidth, h = cv.clientHeight;
+  if (cv.width !== Math.round(w * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  g.clearRect(0, 0, w, h);
+  const n = bars.length, gap = 3, bw = Math.max(2, (w - gap * (n - 1)) / n);
+  const live = S.status === 'playing';
+  const grad = g.createLinearGradient(0, 0, w, 0);
+  grad.addColorStop(0, '#8b5cf6'); grad.addColorStop(.55, '#3b82f6'); grad.addColorStop(1, '#22d3ee');
+  g.fillStyle = grad;
+  for (let i = 0; i < n; i++) {
+    /* spread the 7 bands across the bars (mirrored from the middle), with a little motion */
+    const x = Math.abs(i - (n - 1) / 2) / ((n - 1) / 2);
+    const band = Math.min(6, x * 6.99);
+    const lo = Math.floor(band), f = band - lo;
+    let v = (target[lo] || 0) * (1 - f) + (target[Math.min(6, lo + 1)] || 0) * f;
+    v *= .75 + .25 * Math.sin(ts / 260 + i * .7);
+    const want = live ? Math.max(.06, Math.min(1, v)) : .06;
+    bars[i] += (want - bars[i]) * (want > bars[i] ? .5 : .12);
+    const bh = Math.max(2, bars[i] * h);
+    const y = (h - bh) / 2;
+    g.globalAlpha = .55 + .45 * bars[i];
+    const r = Math.min(bw / 2, 2);
+    g.beginPath();
+    g.roundRect ? g.roundRect(i * (bw + gap), y, bw, bh, r) : g.rect(i * (bw + gap), y, bw, bh);
+    g.fill();
+  }
+  g.globalAlpha = 1;
+}
+requestAnimationFrame(draw);
+
+/* ------------------------------------------------ connection */
+function connect() {
+  const es = new EventSource('/events');
+  let alive = 0;
+  es.onmessage = (e) => { alive = Date.now(); try { apply(JSON.parse(e.data)); } catch (_) {} };
+  es.onerror = () => {
+    $('pill').className = 'pill err';
+    $('pillText').textContent = 'OBS not reachable';
+  };
+}
+
+/* ------------------------------------------------ demo (preview without OBS) */
+function demoApi() {
+  const art = (h1, h2) => { const c = document.createElement('canvas'); c.width = c.height = 200; const x = c.getContext('2d');
+    const gr = x.createLinearGradient(0, 0, 200, 200); gr.addColorStop(0, h1); gr.addColorStop(1, h2); x.fillStyle = gr; x.fillRect(0, 0, 200, 200);
+    x.globalCompositeOperation = 'overlay'; for (let i = 0; i < 6; i++) { x.fillStyle = `rgba(255,255,255,${.1 + i * .04})`; x.beginPath(); x.arc(30 + i * 30, 60 + (i % 3) * 40, 20 + i * 8, 0, 7); x.fill(); }
+    return c.toDataURL(); };
+  const T = [
+    { id: 'd1', title: 'Neon Pursuit', artists: 'Hara Noda', genre: 'Electronica', mood: 'Energetic', bpm: 128, cover: art('#7c3aed', '#0e7490') },
+    { id: 'd2', title: 'Ashfall Protocol', artists: 'Ooyy', genre: 'Trailer', mood: 'Epic', bpm: 140, cover: art('#1d4ed8', '#111827') },
+    { id: 'd3', title: 'Signal Lost in the Static Between Worlds', artists: 'Jobii, baegel', genre: 'Synthwave', mood: 'Dreamy', bpm: 96, cover: art('#22d3ee', '#4c1d95') },
+  ];
+  const opts = [
+    ['mode-gaming', 'Gaming mode', 'preset', 'Intense, energetic, cinematic action'], ['mode-chill', 'Chill mode', 'preset', 'Calm, aesthetic lo-fi and ambient'],
+    ['mode-horror', 'Horror mode', 'preset', 'Dark ambient, suspense, tension'], ['mode-cinematic', 'Cinematic mode', 'preset', 'Emotional, orchestral, dramatic'],
+    ['mode-fun', 'Fun mode', 'preset', 'Playful, upbeat, comedy'],
+    ...['Gaming', 'Cinematic', 'Electronic', 'Ambient', 'Chill', 'Lo-fi', 'Rock', 'Hip-hop', 'Horror', 'Suspense', 'Emotional', 'Adventure', 'Action', 'Comedy']
+      .map((l) => [l.toLowerCase().replace(/[^a-z]/g, ''), l, 'genre', ''])
+  ].map(([id, label, kind, blurb]) => ({ id, label, kind, blurb, how: kind === 'preset' ? 'genres: Electronica, Trailer; moods: Energetic, Epic' : 'genres: ' + label }));
+  const moods = ['Epic', 'Energetic', 'Dreamy', 'Laid Back', 'Suspense', 'Dark', 'Happy', 'Hopeful', 'Mysterious', 'Relaxing', 'Sad', 'Scary', 'Sentimental', 'Quirky', 'Romantic', 'Peaceful'].map((n, i) => ({ id: n.toLowerCase().replace(' ', '-'), name: n, featured: i < 12 }));
+  const styles = [['Calm', ['Lo-fi Hip Hop', 'Chillhop', 'Ambient', 'Downtempo', 'Jazz', 'Smooth Jazz', 'Trip Hop', 'Acoustic']], ['Indie', ['Bedroom Pop', 'Indie Pop', 'Indie Folk', 'Folk Pop', 'Dream Pop']],
+    ['Energy', ['EDM', 'Drum and Bass', 'Dubstep', 'Trap', 'Synthwave', 'Hip Hop', 'Rock']], ['Cinematic', ['Cinematic', 'Orchestral']]]
+    .flatMap(([group, names]) => names.map((name) => ({ id: name.toLowerCase().replace(/ and /, '-and-').replace(/ /g, '-'), name, group })));
+  let vibeSeq = 1, vlist = { vibes: [
+    { id: 'chatting', name: 'Just Chatting', like: '', styles: ['lo-fi-hip-hop', 'chillhop', 'ambient', 'jazz'], moods: ['relaxing', 'dreamy', 'peaceful', 'laid-back'], tempo: 'slow', vocals: false },
+    { id: 'cozy-indie', name: 'Cozy indie', like: '', styles: ['bedroom-pop', 'indie-folk', 'indie-pop'], moods: ['dreamy', 'laid-back'], tempo: 'slow', vocals: true },
+    { id: 'gaming', name: 'Gaming', like: '', styles: ['edm', 'drum-and-bass', 'trap'], moods: ['energetic', 'epic'], tempo: 'fast', vocals: false }], draft: null, slots: 6, max: 12 };
+  let s = { v: 1, seq: 0, status: 'playing', message: '', offline: false, account: 'connect', clientId: true, track: { ...T[0], favorite: false }, position: 12, duration: 154,
+    levels: [0, 0, 0, 0, 0, 0, 0], station: { kind: 'preset', key: 'mode-gaming', label: 'Gaming mode', how: 'genres: Electronica, Trailer; moods: Energetic, Epic' },
+    shuffle: true, instrumental: true, volume: 80, overlay: true, mini: false, resultsSeq: 0, favSeq: 0, taxSeq: 1, vibeSeq: 1, histLen: 2 };
+  let i = 0, favs = [], hist = [T[2], T[1]], results = { query: '', loading: false, error: '', tracks: [] };
+  const go = (k) => { i = (i + k + T.length) % T.length; hist.unshift(T[i]); s = { ...s, seq: s.seq + 1, track: { ...T[i], favorite: favs.some((f) => f.id === T[i].id) }, position: 0, duration: 120 + i * 30, status: 'playing' }; };
+  setInterval(() => {
+    const t = performance.now() / 1000;
+    if (s.status === 'playing') s.position += 1 / 20;
+    s.levels = Array.from({ length: 7 }, (_, k) => .35 + .4 * Math.abs(Math.sin(t * (1.7 + k * .6) + k)) * (1 - k * .05) + .3 * Math.pow(Math.max(0, Math.sin(t * Math.PI * 2.1)), 8));
+    apply({ ...s });
+  }, 50);
+  return {
+    get: (p) => p === '/api/catalog' ? { options: opts, moods, styles, taxonomyLoaded: true } : p === '/api/favorites' ? favs : p === '/api/history' ? hist : p === '/api/vibes' ? vlist : results,
+    cmd: (n, a) => {
+      if (n === 'toggle') s.status = s.status === 'playing' ? 'paused' : 'playing';
+      else if (n === 'next' || n === 'random' || n === 'similar') go(1);
+      else if (n === 'prev') go(-1);
+      else if (n === 'fav' || n === 'favtrack') { const id = a || s.track.id; const t = T.find((x) => x.id === id) || s.track; favs = favs.some((f) => f.id === id) ? favs.filter((f) => f.id !== id) : [...favs, t]; s.favSeq++; s.track = { ...s.track, favorite: favs.some((f) => f.id === s.track.id) }; }
+      else if (n === 'shuffle' || n === 'instrumental' || n === 'overlay' || n === 'mini') s[n] = !s[n];
+      else if (n === 'option') { const o = opts.find((x) => x.id === a); s.station = { kind: o.kind, key: a, label: o.label, how: o.how }; go(1); }
+      else if (n === 'mood') { s.station = { kind: 'mood', key: a, label: a, how: 'mood: ' + a }; go(1); }
+      else if (n === 'find') { results = { query: a, loading: true, tracks: [] }; s.resultsSeq++; setTimeout(() => { results = { query: a, loading: false, error: '', tracks: T }; s.resultsSeq++; }, 700); }
+      else if (n === 'track') { const k = T.findIndex((x) => x.id === a); i = k - 1; go(1); }
+      else if (n === 'vol') s.volume = +a;
+      else if (n === 'vibe' || n === 'vibe_play') { const v = n === 'vibe' ? vlist.vibes.find((x) => x.id === a) : { ...JSON.parse(a), id: 'draft' }; if (n === 'vibe_play') vlist.draft = v; s.station = { kind: 'vibe', key: v.id, label: v.name, how: 'styles: ' + v.styles.join(', ') }; s.instrumental = !v.vocals; go(1); }
+      else if (n === 'vibe_save') { const v = JSON.parse(a); if (!v.id || v.id === 'draft') v.id = 'v' + Date.now().toString(16); const k = vlist.vibes.findIndex((x) => x.id === v.id); if (k >= 0) vlist.vibes[k] = v; else vlist.vibes.push(v); s.station = { kind: 'vibe', key: v.id, label: v.name, how: '' }; s.vibeSeq++; }
+      else if (n === 'vibe_delete') { vlist.vibes = vlist.vibes.filter((x) => x.id !== a); s.vibeSeq++; }
+    }
+  };
+}
+
+if (DEMO) { api = demoApi(); loadCatalog(); loadFavs(); loadVibes(); }
+else { connect(); }
+})();
+</script>
+</body>
+</html>
